@@ -8,3 +8,4 @@ gateway/radar98.log
 gateway/.lock
 dist/
 gateway/fotos/
+gateway/tipos.json

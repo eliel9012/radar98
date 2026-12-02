@@ -26,12 +26,22 @@ asking (it goes idle after 2 minutes).
 | Line | Fields (TAB-separated) |
 |------|------------------------|
 | `OK` | unix time, receiver lat, lon, aircraft count, unique aircraft today, max range today (NM), source error |
-| `A`  | hex, flight, registration, type, description, altitude ft (`chao` = on ground), speed kt, track, vertical rate, squawk, lat, lon, distance km, bearing, seen s, RSSI, operator, country, category, emergency |
+| `A`  | hex, flight, registration, type, description, altitude ft (`chao` = on ground), speed kt, track, vertical rate, squawk, lat, lon, distance km, bearing, seen s, RSSI, operator, country, category, emergency, rare (1.2) |
 | `T`  | hex, then `lat,lon` trail points, oldest first |
 | `P`  | reference place name, lat, lon (from `gateway/places.txt`) |
 
 `GET /foto?hex=e491a9` returns `OK<TAB>photographer<TAB>link`, CRLF, then a 180×120 8-bit BMP. It returns
 `NADA` when there is no photo, or `ESPERA` when the photo can't be fetched right now.
+
+The `rare` field (gateway 1.2) is empty or says why the aircraft is unusual:
+
+- `militar` or `interessante`: the military and "interesting" flags (`dbFlags`) in tar1090's aircraft database
+- `tipo raro`: a fixed list of uncommon types (A380, 747, An-124, C-130, fighters...)
+- `tipo pouco visto`: a type seen on at most one other day in the last 60. The gateway learns which types
+  are common in `gateway/tipos.json`. This reason starts after 5 days of data, and while no client is connected
+  the gateway still reads `aircraft.json` every 10 minutes to keep learning.
+
+`--demo-alerts` puts the first aircraft in squawk 7700 and marks the second as military, for testing.
 
 ### Aircraft photos (planespotters.net)
 
@@ -58,10 +68,16 @@ photographer's name is shown under every photo; the photos belong to their photo
 - Details: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
   bearing, position, category, signal, operator and country, plus a photo of the aircraft from
   planespotters.net with the photographer's name.
+- Alerts: when an aircraft in emergency (7500/7600/7700) or a rare aircraft appears, Radar 98 beeps, flashes
+  the window if it's in the background and shows a banner on the scope. Click the banner to select the aircraft,
+  or × to dismiss it; it goes away by itself after a minute. Each aircraft alerts once per session. `V` (or
+  View > Alerts) turns alerts on and off.
 - Auto refresh (5 s by default), `F5` refreshes now. Owner-drawn, double-buffered, MS Sans Serif.
 - Settings in `RADAR98.INI` next to the EXE (see `client/RADAR98.INI.example`).
 
 ![Aircraft photo from planespotters.net](docs/radar98-photo.png)
+
+![Emergency alert banner](docs/radar98-alert.png)
 
 ![Zoomed to 50 km, with trails](docs/radar98-zoom.png)
 
@@ -121,6 +137,16 @@ não passar do limite da API:
 
 O gateway converte o JPEG em BMP com o Pillow, então o 98 não precisa decodificar JPEG.
 
+## Avisos
+
+Quando aparece um avião em emergência (7500, 7600, 7700) ou um avião raro, o programa apita, pisca a janela
+se ela estiver atrás de outras e mostra uma faixa no radar. Clique na faixa para selecionar o avião, ou no ×
+para fechar; ela some sozinha depois de um minuto. Cada avião avisa uma vez por sessão, e `V` liga ou desliga.
+
+O gateway decide o que é raro: marca militar ou "interessante" do banco do tar1090, uma lista fixa de tipos
+incomuns (A380, 747, An-124, C-130, caças...) e, depois de 5 dias aprendendo em `gateway/tipos.json`, tipos
+vistos em no máximo 1 outro dia nos últimos 60.
+
 ## O programa
 
 - Tela de radar com anéis de distância, rosa dos ventos, a casa no centro e aviões girados pelo rumo,
@@ -129,7 +155,7 @@ O gateway converte o JPEG em BMP com o Pillow, então o 98 não precisa decodifi
 - Lista ordenável por voo, tipo, altitude, velocidade, distância e squawk.
 - Detalhes: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição,
   categoria, sinal, operador, país e a foto do avião.
-- Atualiza sozinho (5 s), `F5` atualiza na hora; `R`, `T` e `C` ligam rastros, rótulos e cidades.
+- Atualiza sozinho (5 s), `F5` atualiza na hora; `R`, `T`, `C` e `V` ligam rastros, rótulos, cidades e avisos.
 - Configuração no `RADAR98.INI`, na pasta do EXE.
 
 ![Sobre](docs/radar98-about.png)

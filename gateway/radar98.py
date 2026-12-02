@@ -6,7 +6,7 @@ um HTTP/1.0 bem simples, em windows-1252, uma linha por item, campos separados p
 
   GET /radar   ->  OK  agora  lat  lon  aeronaves  unicas_hoje  alcance_max_nm  erro
                    A   hex  voo  matricula  tipo  descricao  alt_ft  vel_kt  rumo  razao_ftmin
-                       squawk  lat  lon  dist_km  azimute  visto_s  rssi  operador  pais  categoria  emergencia
+                       squawk  lat  lon  dist_km  azimute  visto_s  rssi  operador  pais  categoria  emergencia  raro
                    T   hex  lat,lon  lat,lon ...          (rastro, do mais antigo ao mais novo)
                    P   nome  lat  lon                       (lugares de referência, de places.txt)
   GET /foto?hex=HEX  ->  OK  fotografo  link  + "\r\n" + BMP 8 bits (180x120), ou NADA (sem foto), ou ESPERA
@@ -15,6 +15,10 @@ um HTTP/1.0 bem simples, em windows-1252, uma linha por item, campos separados p
 Fotos: planespotters.net, só da aeronave que o Radar 98 seleciona. Ficam em fotos/ (dados pelo tempo do
 Cache-Control da API, imagem até 1 ano, como manda o servidor das miniaturas), com no máximo uma consulta a
 cada 2 s e PHOTO_DAY_MAX por dia. Precisa do Pillow para converter o JPEG em BMP; sem ele, responde NADA.
+
+raro: vazio, ou o motivo de a aeronave ser incomum: "militar" ou "interessante" (marcas do banco de dados
+do tar1090), "tipo raro" (lista fixa: A380, 747, An-124, C-130...) ou "tipo pouco visto" (tipo visto em no
+máximo 1 outro dia nos últimos 60; vale depois de 5 dias de aprendizado, guardado em tipos.json).
 
 Campos vazios quando não há dado; alt_ft = "chao" para aeronave no solo. Só biblioteca padrão.
 """
@@ -41,6 +45,15 @@ FETCH_EVERY = 4          # segundos entre leituras do aircraft.json (só enquant
 EXTRA_EVERY = 30         # segundos entre leituras da API extra (operador, país, resumo)
 IDLE_AFTER = 120         # sem pedidos por este tempo, para de buscar
 TRAIL_EVERY = 15         # segundos entre pontos do rastro
+LEARN_EVERY = 600        # sem clientes, ainda lê o aircraft.json a cada 10 min para aprender os tipos
+RARE_WINDOW = 60         # dias de histórico de tipos
+RARE_LEARN_DAYS = 5      # dias com dados antes de avisar "tipo pouco visto"
+NOTABLE_TYPES = {
+    "A388", "B741", "B742", "B743", "B744", "B748", "B74S", "A124", "A225", "AN22", "IL76", "IL62", "IL96",
+    "A3ST", "A337", "BLCF", "B52", "C5M", "C17", "C130", "C30J", "A400", "K35R", "E3TF", "MD11", "DC10",
+    "DC87", "DC86", "CONC", "TU95", "TU16", "B1", "B2", "U2", "F14", "F15", "F16", "F18", "F22", "F35", "EUFI",
+    "RFAL", "GRIF", "A10", "P8", "E6", "E767", "C2", "KC2", "C390", "E390",
+}
 TRAIL_POINTS = 16        # pontos guardados por aeronave (4 minutos)
 
 PHOTO_API = "https://api.planespotters.net/pub/photos/hex/"
@@ -87,7 +100,9 @@ def num(value, fmt):
 
 
 class Radar:
-    def __init__(self, source, extra, places):
+    def __init__(self, source, extra, places, rarity=None, demo=False):
+        self.rarity = rarity
+        self.demo = demo
         self.source = source.rstrip("/")
         self.extra = extra.rstrip("/") if extra else ""
         self.places = places
@@ -113,6 +128,9 @@ class Radar:
         now = time.time()
         with self.lock:
             self.aircraft, self.now, self.error = aircraft, data.get("now", now), ""
+        if self.rarity:
+            self.rarity.observe(aircraft)
+        with self.lock:
             if now - self.trail_at >= TRAIL_EVERY:
                 self.trail_at = now
                 alive = set()
@@ -139,7 +157,7 @@ class Radar:
     def loop(self):
         while True:
             if time.monotonic() - self.last_request > IDLE_AFTER:
-                self.wake.wait()
+                self.wake.wait(LEARN_EVERY)      # acorda sozinho de vez em quando para aprender os tipos
                 self.wake.clear()
             try:
                 self.fetch()
@@ -171,8 +189,12 @@ class Radar:
             lines = [["OK", str(int(self.now or time.time())), num(lat0, "%.5f"), num(lon0, "%.5f"),
                       str(len(self.aircraft)), str(self.summary.get("today", {}).get("unique_aircraft", "")),
                       num(self.summary.get("max_range_nm"), "%.0f"), self.error]]
-            for plane in sorted(self.aircraft, key=lambda p: p.get("r_dst", 9999)):
+            for index, plane in enumerate(sorted(self.aircraft, key=lambda p: p.get("r_dst", 9999))):
                 hexid = plane.get("hex", "")
+                rare = self.rarity.reason(plane) if self.rarity else ""
+                if self.demo and index < 2:          # --demo-alerts: 1ª em emergência, 2ª militar
+                    plane = dict(plane, squawk="7700") if index == 0 else plane
+                    rare = "militar" if index == 1 else rare
                 alt = plane.get("alt_baro", "")
                 alt = "chao" if alt == "ground" else num(alt, "%d")
                 lat, lon = plane.get("lat"), plane.get("lon")
@@ -187,7 +209,7 @@ class Radar:
                               num(rate, "%d"), plane.get("squawk", ""), num(lat, "%.4f"), num(lon, "%.4f"),
                               dist, bearing, num(plane.get("seen"), "%.0f"), num(plane.get("rssi"), "%.1f"),
                               operator, country, plane.get("category", ""),
-                              "" if plane.get("emergency") in (None, "none") else plane.get("emergency")])
+                              "" if plane.get("emergency") in (None, "none") else plane.get("emergency"), rare])
             for hexid, trail in self.trails.items():
                 if len(trail) > 1:
                     lines.append(["T", hexid] + ["%.4f,%.4f" % point for point in trail])
@@ -296,6 +318,66 @@ class Photos:
         os.replace(path + ".tmp", path)
 
 
+class Rarity:
+    """Marca aeronaves incomuns. Aprende os tipos de cada dia em tipos.json."""
+
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.saved = time.monotonic()
+        self.dirty = False
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+            self.days = list(data.get("dias", []))
+            self.types = {k: list(v) for k, v in data.get("tipos", {}).items()}
+        except (OSError, ValueError):
+            self.days, self.types = [], {}
+
+    def observe(self, aircraft):
+        today = time.strftime("%Y-%m-%d")
+        with self.lock:
+            if not self.days or self.days[-1] != today:
+                self.days.append(today)
+                cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - RARE_WINDOW * 86400))
+                self.days = [d for d in self.days if d >= cutoff]
+                for key in list(self.types):
+                    self.types[key] = [d for d in self.types[key] if d >= cutoff]
+                    if not self.types[key]:
+                        del self.types[key]
+                self.dirty = True
+            for plane in aircraft:
+                kind = plane.get("t")
+                if kind:
+                    dates = self.types.setdefault(kind, [])
+                    if not dates or dates[-1] != today:
+                        dates.append(today)
+                        self.dirty = True
+            if self.dirty and time.monotonic() - self.saved > 300:
+                self.save()
+
+    def save(self):
+        self.saved = time.monotonic()
+        self.dirty = False
+        tmp = self.path + ".tmp"
+        json.dump({"dias": self.days, "tipos": self.types}, open(tmp, "w", encoding="utf-8"))
+        os.replace(tmp, self.path)
+
+    def reason(self, plane):
+        flags = plane.get("dbFlags") or 0
+        if flags & 1:
+            return "militar"
+        if flags & 2:
+            return "interessante"
+        kind = plane.get("t") or ""
+        if kind in NOTABLE_TYPES:
+            return "tipo raro"
+        if kind and len(self.days) >= RARE_LEARN_DAYS:
+            today = time.strftime("%Y-%m-%d")
+            if len([d for d in self.types.get(kind, []) if d != today]) <= 1:
+                return "tipo pouco visto"
+        return ""
+
+
 def load_places(path):
     places = []
     if os.path.exists(path):
@@ -358,11 +440,14 @@ def main():
     parser.add_argument("--extra", default=os.environ.get("RADAR98_EXTRA", "https://adsb.meulab.fun"),
                         help="API extra com /api/live e /api/summary (vazio para desligar)")
     parser.add_argument("--places", default=os.path.join(HERE, "places.txt"))
+    parser.add_argument("--types", default=os.environ.get("RADAR98_TYPES", os.path.join(HERE, "tipos.json")),
+                        help="histórico de tipos vistos (para o aviso de tipo pouco visto)")
+    parser.add_argument("--demo-alerts", action="store_true", help="teste: põe a 1ª aeronave em 7700 e a 2ª como militar")
     parser.add_argument("--photos", default=os.environ.get("RADAR98_PHOTOS", os.path.join(HERE, "fotos")),
                         help="pasta do cache de fotos do planespotters")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    radar = Radar(args.source, args.extra, load_places(args.places))
+    radar = Radar(args.source, args.extra, load_places(args.places), Rarity(args.types), args.demo_alerts)
     threading.Thread(target=radar.loop, daemon=True).start()
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(radar, Photos(args.photos)))
     server.daemon_threads = True

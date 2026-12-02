@@ -14,7 +14,7 @@
 #include <math.h>
 
 #define APP_NAME     "Radar 98"
-#define APP_VERSION  "1.1"
+#define APP_VERSION  "1.2"
 #define MAX_PLANES   400
 #define MAX_PLACES   64
 #define MAX_TRAIL    16
@@ -23,6 +23,11 @@
 #define WM_APP_DATA  (WM_APP + 1)
 #define WM_APP_PHOTO (WM_APP + 2)
 #define TIMER_PHOTO  1
+#define TIMER_FLASH  2
+#define TIMER_ALERT  3
+#define MAX_ALERTED  256
+#define MAX_QUEUE    8
+#define ALERT_SHOW   60000
 #define PHOTO_W      180
 #define PHOTO_H      120
 #define PANEL_W      404
@@ -43,9 +48,10 @@
 #define CMD_LABELS   206
 #define CMD_DESELECT 207
 #define CMD_ABOUT    208
+#define CMD_ALERTS   209
 
 typedef struct {
-    char hex[8], flight[12], reg[16], type[8], desc[48], op[48], country[32], cat[4], emerg[16], squawk[8];
+    char hex[8], flight[12], reg[16], type[8], desc[48], op[48], country[32], cat[4], emerg[16], squawk[8], rare[24];
     int alt, gs, track, rate, seen, has_pos;
     double lat, lon, dist, brg, rssi;
     int ntrail;
@@ -72,6 +78,15 @@ static int g_port = 9871;
 static int g_refresh = 5;
 static int g_range_idx = 4;
 static int g_trails = 1, g_places_on = 1, g_labels = 1;
+/* avisos: emergência ou avião raro; cada hex avisa uma vez por sessão */
+static int g_alerts = 1;
+static char g_alerted[MAX_ALERTED][8];
+static int g_nalerted = 0;
+static char g_queue[MAX_QUEUE][8];
+static int g_nqueue = 0;
+static DWORD g_alert_since = 0;
+static int g_flash_left = 0;
+static RECT g_alert_rc, g_alert_close;
 static int g_sort = COL_DIST, g_sort_desc = 0;
 static int g_win_w = 980, g_win_h = 720;
 static PLANE g_planes[MAX_PLANES];
@@ -431,6 +446,7 @@ static void parse_plane(char **f, int n)
     copyz(p->country, f[18], sizeof(p->country));
     copyz(p->cat, f[19], sizeof(p->cat));
     copyz(p->emerg, f[20], sizeof(p->emerg));
+    if (n >= 22) copyz(p->rare, f[21], sizeof(p->rare));      /* gateway 1.2 */
 }
 
 static int compare_value(const PLANE *a, const PLANE *b)
@@ -598,6 +614,75 @@ static void select_plane(const char *hex)
     invalidate_panels();
 }
 
+static int was_alerted(const char *hex)
+{
+    int i;
+    for (i = 0; i < g_nalerted && i < MAX_ALERTED; i++)
+        if (!strcmp(g_alerted[i], hex)) return 1;
+    return 0;
+}
+
+static void alert_pop(void)
+{
+    if (g_nqueue > 0) {
+        memmove(g_queue[0], g_queue[1], (size_t)(MAX_QUEUE - 1) * sizeof(g_queue[0]));
+        g_nqueue--;
+    }
+    g_alert_since = GetTickCount();
+    if (!g_nqueue) KillTimer(g_main, TIMER_ALERT);
+    InvalidateRect(g_scope, NULL, FALSE);
+}
+
+/* depois de cada atualização: avisa (som, janela piscando, faixa no radar) o que for novo */
+static void check_alerts(void)
+{
+    int i, emergency = 0, added = 0;
+    if (!g_alerts) return;
+    for (i = 0; i < g_nplanes; i++) {
+        PLANE *p = &g_planes[i];
+        int emerg = is_emergency(p);
+        if ((!emerg && !p->rare[0]) || was_alerted(p->hex)) continue;
+        copyz(g_alerted[g_nalerted % MAX_ALERTED], p->hex, sizeof(g_alerted[0]));
+        g_nalerted++;
+        if (g_nqueue == MAX_QUEUE) g_nqueue--;          /* fila cheia: perde o último */
+        if (emerg) {                                     /* emergência vai para a frente */
+            memmove(g_queue[1], g_queue[0], (size_t)g_nqueue * sizeof(g_queue[0]));
+            copyz(g_queue[0], p->hex, sizeof(g_queue[0]));
+            g_alert_since = GetTickCount();
+            emergency = 1;
+        } else copyz(g_queue[g_nqueue], p->hex, sizeof(g_queue[0]));
+        if (g_nqueue == 0) g_alert_since = GetTickCount();
+        g_nqueue++;
+        added = 1;
+    }
+    if (!added) return;
+    MessageBeep(emergency ? MB_ICONHAND : MB_ICONASTERISK);
+    SetTimer(g_main, TIMER_ALERT, 1000, NULL);
+    if (GetForegroundWindow() != g_main) {
+        g_flash_left = 10;
+        SetTimer(g_main, TIMER_FLASH, 500, NULL);
+    }
+}
+
+static void alert_tick(void)
+{
+    if (!g_nqueue) {
+        KillTimer(g_main, TIMER_ALERT);
+        return;
+    }
+    if (GetTickCount() - g_alert_since > ALERT_SHOW) alert_pop();
+}
+
+static void flash_tick(void)
+{
+    if (--g_flash_left <= 0 || GetForegroundWindow() == g_main) {
+        KillTimer(g_main, TIMER_FLASH);
+        FlashWindow(g_main, FALSE);
+        return;
+    }
+    FlashWindow(g_main, TRUE);
+}
+
 static void on_data(char *data)
 {
     char *cursor = data, *ln, *f[64];
@@ -645,6 +730,7 @@ static void on_data(char *data)
     sprintf(g_updated, "%02d:%02d:%02d", st.wHour, st.wMinute, st.wSecond);
     if (!g_error) g_status[0] = '\0';
     fill_list();
+    check_alerts();
     invalidate_panels();
 }
 
@@ -915,6 +1001,42 @@ static void paint_scope(HWND hwnd)
         text_xy(mem, g_small, C_RINGTXT, lx + lw * 40 / 42 - 12, ly + 8, "40k ft");
     }
 
+    /* faixa de aviso */
+    SetRectEmpty(&g_alert_rc);
+    SetRectEmpty(&g_alert_close);
+    while (g_alerts && g_nqueue > 0 && !find_plane(g_queue[0])) {      /* saiu do alcance: próximo */
+        memmove(g_queue[0], g_queue[1], (size_t)(MAX_QUEUE - 1) * sizeof(g_queue[0]));
+        g_nqueue--;
+        g_alert_since = GetTickCount();
+    }
+    if (g_alerts && g_nqueue > 0) {
+        PLANE *p = find_plane(g_queue[0]);
+        int emerg = is_emergency(p), bw = w - 40 < 400 ? w - 40 : 400, bx = (w - bw) / 2, by = 46;
+        COLORREF fill = emerg ? C_RED : RGB(0xE0, 0x9A, 0x20);
+        char line2[96];
+        SetRect(&g_alert_rc, bx, by, bx + bw, by + 42);
+        round_box(mem, g_alert_rc.left, g_alert_rc.top, g_alert_rc.right, g_alert_rc.bottom, 8, fill,
+                  mix(fill, RGB(0, 0, 0), 35));
+        if (emerg) sprintf(buf, "EMERGÊNCIA %s  ·  %s", p->emerg[0] ? p->emerg : p->squawk, plane_name(p));
+        else sprintf(buf, "Avião raro  ·  %s", plane_name(p));
+        SetRect(&tr, bx + 10, by + 4, bx + bw - 60, by + 20);
+        text_at(mem, g_bold, RGB(255, 255, 255), &tr, buf, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        line2[0] = '\0';
+        if (!emerg) sprintf(line2, "%.20s  ·  ", p->rare);
+        copyz(line2 + strlen(line2), p->desc[0] ? p->desc : p->type, 40);
+        if (p->dist >= 0) sprintf(line2 + strlen(line2), "%s%.0f km a %03.0f°", line2[0] ? "  ·  " : "", p->dist, p->brg);
+        strcat(line2, "  ·  clique para ver");
+        SetRect(&tr, bx + 10, by + 21, bx + bw - 30, by + 38);
+        text_at(mem, g_font, RGB(255, 255, 255), &tr, line2, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (g_nqueue > 1) {
+            sprintf(buf, "+%d", g_nqueue - 1);
+            SetRect(&tr, bx + bw - 64, by + 4, bx + bw - 28, by + 20);
+            text_at(mem, g_bold, RGB(255, 255, 255), &tr, buf, DT_RIGHT | DT_SINGLELINE);
+        }
+        SetRect(&g_alert_close, bx + bw - 24, by + 4, bx + bw - 6, by + 22);
+        text_at(mem, g_bold, RGB(255, 255, 255), &g_alert_close, "×", DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+
     /* botões de zoom */
     SetRect(&g_btn_in, w - 36, h - 64, w - 10, h - 38);
     SetRect(&g_btn_out, w - 36, h - 34, w - 10, h - 8);
@@ -946,6 +1068,14 @@ static void scope_click(int mx, int my)
     int i, best = -1, best_d = 15 * 15;
     pt.x = mx;
     pt.y = my;
+    if (PtInRect(&g_alert_close, pt)) { alert_pop(); return; }
+    if (PtInRect(&g_alert_rc, pt)) {
+        char hex[8];
+        copyz(hex, g_queue[0], sizeof(hex));
+        alert_pop();
+        select_plane(hex);
+        return;
+    }
     if (PtInRect(&g_btn_in, pt)) { zoom(-1); return; }
     if (PtInRect(&g_btn_out, pt)) { zoom(1); return; }
     for (i = 0; i < g_nplanes; i++) {
@@ -1150,9 +1280,10 @@ static void paint_details(HDC dc, int l, int t, int r, int b)
         text_at(dc, g_bold, RGB(0x10, 0x10, 0x10), &pill, a, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     y += 42;
-    if (p->op[0] || p->country[0]) {
+    if (p->op[0] || p->country[0] || p->rare[0]) {
         if (p->op[0] && p->country[0]) sprintf(a, "%.30s  ·  %.24s", p->op, p->country);
         else copyz(a, p->op[0] ? p->op : p->country, sizeof(a));
+        if (p->rare[0]) sprintf(a + strlen(a), "%s%s", a[0] ? "  ·  " : "", p->rare);
         SetRect(&rc, x, y - 6, r - 14, y + 8);
         text_at(dc, g_font, C_NAVY2, &rc, a, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
         y += 14;
@@ -1352,6 +1483,7 @@ static HMENU make_menu(void)
     AppendMenu(view, MF_STRING, CMD_TRAILS, "&Rastros\tR");
     AppendMenu(view, MF_STRING, CMD_LABELS, "Ró&tulos dos voos\tT");
     AppendMenu(view, MF_STRING, CMD_PLACES, "&Cidades\tC");
+    AppendMenu(view, MF_STRING, CMD_ALERTS, "A&visos de emergência e raros\tV");
     AppendMenu(view, MF_SEPARATOR, 0, NULL);
     AppendMenu(view, MF_STRING, CMD_DESELECT, "&Limpar seleção\tEsc");
     AppendMenu(help, MF_STRING, CMD_ABOUT, "&Sobre o Radar 98...");
@@ -1363,7 +1495,7 @@ static HMENU make_menu(void)
 
 static HACCEL make_accels(void)
 {
-    ACCEL a[12];
+    ACCEL a[14];
     int n = 0;
     a[n].fVirt = FVIRTKEY; a[n].key = VK_F5; a[n++].cmd = CMD_REFRESH;
     a[n].fVirt = FVIRTKEY; a[n].key = VK_ADD; a[n++].cmd = CMD_ZOOMIN;
@@ -1374,6 +1506,7 @@ static HACCEL make_accels(void)
     a[n].fVirt = FVIRTKEY; a[n].key = 'R'; a[n++].cmd = CMD_TRAILS;
     a[n].fVirt = FVIRTKEY; a[n].key = 'T'; a[n++].cmd = CMD_LABELS;
     a[n].fVirt = FVIRTKEY; a[n].key = 'C'; a[n++].cmd = CMD_PLACES;
+    a[n].fVirt = FVIRTKEY; a[n].key = 'V'; a[n++].cmd = CMD_ALERTS;
     a[n].fVirt = FVIRTKEY; a[n].key = VK_ESCAPE; a[n++].cmd = CMD_DESELECT;
     return CreateAcceleratorTable(a, n);
 }
@@ -1392,6 +1525,8 @@ static void about(void)
                   "(tar1090) e adsb.meulab.fun, pelo gateway radar98.py.\r\n"
                   "Fotos das aeronaves: planespotters.net (os direitos\r\n"
                   "são dos fotógrafos, cujo nome aparece com a foto).\r\n\r\n"
+                  "Avisa (som e faixa no radar) quando aparece um avião\r\n"
+                  "em emergência (7500, 7600, 7700) ou raro; V liga/desliga.\r\n\r\n"
                   "Feito com Open Watcom C.\r\n\r\n"
                   "© Copyright Eliel9012 2026";
     mb.dwStyle = MB_OK | MB_USERICON;
@@ -1412,6 +1547,7 @@ static void save_config(void)
     PUT("Trails", g_trails);
     PUT("Places", g_places_on);
     PUT("Labels", g_labels);
+    PUT("Alerts", g_alerts);
     PUT("Sort", g_sort);
     PUT("SortDesc", g_sort_desc);
     PUT("Width", g_win_w);
@@ -1436,6 +1572,7 @@ static void read_config(void)
     g_trails = GetPrivateProfileInt("Radar98", "Trails", g_trails, g_ini);
     g_places_on = GetPrivateProfileInt("Radar98", "Places", g_places_on, g_ini);
     g_labels = GetPrivateProfileInt("Radar98", "Labels", g_labels, g_ini);
+    g_alerts = GetPrivateProfileInt("Radar98", "Alerts", g_alerts, g_ini) != 0;
     g_sort = GetPrivateProfileInt("Radar98", "Sort", g_sort, g_ini);
     if (g_sort < 0 || g_sort >= NCOLS) g_sort = COL_DIST;
     g_sort_desc = GetPrivateProfileInt("Radar98", "SortDesc", 0, g_ini) != 0;
@@ -1508,6 +1645,8 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_TIMER:
         if (wp == TIMER_PHOTO) photo_start();
+        else if (wp == TIMER_ALERT) alert_tick();
+        else if (wp == TIMER_FLASH) flash_tick();
         return 0;
     case WM_COMMAND:
         switch (LOWORD(wp)) {
@@ -1539,6 +1678,15 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         case CMD_PLACES:
             g_places_on = !g_places_on;
             set_check(CMD_PLACES, g_places_on);
+            InvalidateRect(g_scope, NULL, FALSE);
+            return 0;
+        case CMD_ALERTS:
+            g_alerts = !g_alerts;
+            set_check(CMD_ALERTS, g_alerts);
+            if (!g_alerts) {
+                g_nqueue = 0;
+                KillTimer(hwnd, TIMER_ALERT);
+            }
             InvalidateRect(g_scope, NULL, FALSE);
             return 0;
         case CMD_DESELECT:
@@ -1602,6 +1750,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     set_check(CMD_TRAILS, g_trails);
     set_check(CMD_LABELS, g_labels);
     set_check(CMD_PLACES, g_places_on);
+    set_check(CMD_ALERTS, g_alerts);
     ShowWindow(g_main, show);
     UpdateWindow(g_main);
     SetFocus(g_scope);

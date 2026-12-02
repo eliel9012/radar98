@@ -1,4 +1,4 @@
-RADAR 98 versão 1.1
+RADAR 98 versão 1.2
 ===================
 
 Radar de aviões ADS-B para Windows 95, 98 e ME.
@@ -19,8 +19,14 @@ TECLAS E MOUSE
   + / -  ou roda do mouse            aproxima / afasta
   Clique no título de uma coluna     ordena (clique de novo inverte)
   F5                                 atualiza agora
-  R / T / C                          rastros / rótulos / cidades
+  R / T / C / V                      rastros / rótulos / cidades / avisos
+  Clique na faixa de aviso           seleciona o avião (× fecha)
   Esc                                limpa a seleção
+
+AVISOS
+  Avião em emergência (7500, 7600, 7700) ou raro (militar, tipo
+  incomum ou pouco visto aqui): o programa apita, pisca a janela e
+  mostra uma faixa no radar. Cada avião avisa uma vez.
 
 CORES
   A cor do avião é a altitude: laranja perto do chão, verde, azul e
