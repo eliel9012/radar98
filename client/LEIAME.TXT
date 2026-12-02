@@ -1,10 +1,12 @@
-RADAR 98 versão 1.0
+RADAR 98 versão 1.1
 ===================
 
 Radar de aviões ADS-B para Windows 95, 98 e ME.
 
 Mostra os aviões captados pelo receptor de Franca/SP (radar.meulab.fun e
-adsb.meulab.fun) numa tela de radar, com lista ordenável e detalhes.
+adsb.meulab.fun) numa tela de radar, com lista ordenável e detalhes. Ao escolher um avião,
+aparece a foto dele no planespotters.net, com o nome do fotógrafo (os
+direitos da foto são dele).
 
 COMO USAR
   1. Copie RADAR98.EXE e RADAR98.INI para a mesma pasta.

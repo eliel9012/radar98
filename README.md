@@ -17,11 +17,11 @@ adsb.meulab.fun  (operator, ...) ─┴──► radar98.py ──────�
 ```
 
 Windows 98 can't do modern TLS or parse JSON comfortably, so a tiny Python gateway
-(`gateway/radar98.py`, standard library only) fetches the data and serves one text line per aircraft.
+(`gateway/radar98.py`, standard library only, plus Pillow for aircraft photos) fetches the data and serves one text line per aircraft.
 It also keeps short trails (16 points, one every 15 s) and only polls the sources while a client is
 asking (it goes idle after 2 minutes).
 
-The gateway's protocol is a single route:
+`GET /radar` returns these lines:
 
 | Line | Fields (TAB-separated) |
 |------|------------------------|
@@ -29,6 +29,24 @@ The gateway's protocol is a single route:
 | `A`  | hex, flight, registration, type, description, altitude ft (`chao` = on ground), speed kt, track, vertical rate, squawk, lat, lon, distance km, bearing, seen s, RSSI, operator, country, category, emergency |
 | `T`  | hex, then `lat,lon` trail points, oldest first |
 | `P`  | reference place name, lat, lon (from `gateway/places.txt`) |
+
+`GET /foto?hex=e491a9` returns `OK<TAB>photographer<TAB>link`, CRLF, then a 180×120 8-bit BMP. It returns
+`NADA` when there is no photo, or `ESPERA` when the photo can't be fetched right now.
+
+### Aircraft photos (planespotters.net)
+
+Photos come from the [planespotters.net](https://www.planespotters.net) public API, and only for the
+aircraft you select. The gateway keeps the API within limits:
+
+- It asks only 0.6 s after a selection settles, so moving through the list with the arrow keys sends nothing.
+- Answers are cached in `gateway/fotos/`. The photo data is kept for as long as the API's `Cache-Control`
+  allows (1 hour). The thumbnail is kept for up to a year, as the image server allows, and at most 1500 of them.
+- It sends at most one request every 2 s and 300 a day (`PHOTO_DAY_MAX`). After an HTTP 429 or 5xx it pauses
+  for 10 minutes.
+- Requests carry a `User-Agent` with the project's URL, which the API requires.
+
+The JPEG is converted to a BMP on the gateway (Pillow), so Windows 98 doesn't need a JPEG decoder. The
+photographer's name is shown under every photo; the photos belong to their photographers.
 
 ## Client features
 
@@ -38,9 +56,12 @@ The gateway's protocol is a single route:
 - Range 10–600 km with `+`/`-`, the mouse wheel or the on-scope buttons.
 - Sortable list (flight, type, altitude, speed, distance, squawk): click a header, click again to reverse.
 - Details: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
-  bearing, position, category, signal, operator and country.
+  bearing, position, category, signal, operator and country, plus a photo of the aircraft from
+  planespotters.net with the photographer's name.
 - Auto refresh (5 s by default), `F5` refreshes now. Owner-drawn, double-buffered, MS Sans Serif.
 - Settings in `RADAR98.INI` next to the EXE (see `client/RADAR98.INI.example`).
+
+![Aircraft photo from planespotters.net](docs/radar98-photo.png)
 
 ![Zoomed to 50 km, with trails](docs/radar98-zoom.png)
 
@@ -49,7 +70,10 @@ The gateway's protocol is a single route:
 ```sh
 python3 gateway/radar98.py --port 9871
 # options: --source https://host/data (tar1090) --extra https://host (or "" to disable) --bind 0.0.0.0
+#          --photos /folder/for/photo/cache
 ```
+
+For photos, install Pillow (`sudo apt install python3-pil`). Without it, the client shows "Sem foto".
 
 On a Raspberry Pi without root, crontab is enough (`start.sh` uses `flock`, so it never runs twice):
 
@@ -85,6 +109,18 @@ operador, país e o resumo do dia da API do adsb.meulab.fun, e devolve texto sim
 uma linha por avião, campos separados por TAB (tabela acima). Ele guarda rastros curtos e só busca
 dados enquanto algum cliente está usando.
 
+### Fotos (planespotters.net)
+
+Ao selecionar um avião, o painel mostra a foto dele no planespotters.net, com o nome do fotógrafo. Para
+não passar do limite da API:
+
+- O programa só pede depois de 0,6 s parado na mesma aeronave, então andar pela lista com as setas não gera pedidos.
+- O gateway guarda tudo em `gateway/fotos/`. Os dados da foto valem pelo tempo do `Cache-Control` da API
+  (1 hora), e a miniatura vale até um ano. Ficam guardadas no máximo 1500.
+- Ele faz no máximo um pedido a cada 2 s e 300 por dia. Depois de um erro 429 ou 5xx, para por 10 minutos.
+
+O gateway converte o JPEG em BMP com o Pillow, então o 98 não precisa decodificar JPEG.
+
 ## O programa
 
 - Tela de radar com anéis de distância, rosa dos ventos, a casa no centro e aviões girados pelo rumo,
@@ -92,7 +128,7 @@ dados enquanto algum cliente está usando.
 - Alcance de 10 a 600 km com `+`/`-`, roda do mouse ou os botões na tela.
 - Lista ordenável por voo, tipo, altitude, velocidade, distância e squawk.
 - Detalhes: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição,
-  categoria, sinal, operador e país.
+  categoria, sinal, operador, país e a foto do avião.
 - Atualiza sozinho (5 s), `F5` atualiza na hora; `R`, `T` e `C` ligam rastros, rótulos e cidades.
 - Configuração no `RADAR98.INI`, na pasta do EXE.
 

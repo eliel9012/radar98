@@ -7,3 +7,4 @@ __pycache__/
 gateway/radar98.log
 gateway/.lock
 dist/
+gateway/fotos/

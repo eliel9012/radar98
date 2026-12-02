@@ -14,18 +14,22 @@
 #include <math.h>
 
 #define APP_NAME     "Radar 98"
-#define APP_VERSION  "1.0"
+#define APP_VERSION  "1.1"
 #define MAX_PLANES   400
 #define MAX_PLACES   64
 #define MAX_TRAIL    16
 #define NO_VALUE     (-99999)
 #define ALT_GROUND   (-1000)
 #define WM_APP_DATA  (WM_APP + 1)
+#define WM_APP_PHOTO (WM_APP + 2)
+#define TIMER_PHOTO  1
+#define PHOTO_W      180
+#define PHOTO_H      120
 #define PANEL_W      404
 #define TOP_H        44
 #define STATUS_H     22
 #define HEAD_H       20
-#define DETAIL_H     196
+#define DETAIL_H     322
 #define ROW_H        18
 #define PI           3.14159265358979
 
@@ -69,7 +73,7 @@ static int g_refresh = 5;
 static int g_range_idx = 4;
 static int g_trails = 1, g_places_on = 1, g_labels = 1;
 static int g_sort = COL_DIST, g_sort_desc = 0;
-static int g_win_w = 980, g_win_h = 660;
+static int g_win_w = 980, g_win_h = 720;
 static PLANE g_planes[MAX_PLANES];
 static int g_nplanes = 0;
 static int g_order[MAX_PLANES];
@@ -86,6 +90,20 @@ static int g_scope_size = 0;
 static RECT g_btn_in, g_btn_out;
 static int g_suppress_sel = 0;
 static char g_ini[MAX_PATH];
+
+/* foto do planespotters.net da aeronave selecionada (vem do gateway já em BMP) */
+enum { PH_NONE, PH_LOADING, PH_OK, PH_NOTHING, PH_LATER, PH_ERROR };
+typedef struct {
+    char hex[8];
+    char *data;
+    int len;
+} PHOTO_REPLY;
+static char g_photo_hex[8] = "";
+static int g_photo_state = PH_NONE;
+static char *g_photo_data = NULL;          /* resposta inteira; bmi e bits apontam para dentro dela */
+static BITMAPINFO *g_photo_bmi = NULL;
+static const char *g_photo_bits = NULL;
+static char g_photo_by[80] = "";
 
 static const int g_ranges[] = { 10, 25, 50, 100, 200, 300, 400, 600 };
 #define NRANGES ((int)(sizeof(g_ranges) / sizeof(g_ranges[0])))
@@ -279,7 +297,7 @@ static void line(HDC dc, int x0, int y0, int x1, int y1)
 
 /* ------------------------------------------------------------------ rede */
 
-static char *http_get(const char *path)
+static char *http_get_n(const char *path, int *out_len)
 {
     SOCKET s;
     struct sockaddr_in addr;
@@ -337,8 +355,16 @@ static char *http_get(const char *path)
         return NULL;
     }
     body += 4;
-    memmove(buf, body, strlen(body) + 1);
+    len -= (int)(body - buf);
+    memmove(buf, body, len);
+    buf[len] = '\0';
+    if (out_len) *out_len = len;
     return buf;
+}
+
+static char *http_get(const char *path)
+{
+    return http_get_n(path, NULL);
 }
 
 static DWORD WINAPI poll_thread(LPVOID unused)
@@ -349,6 +375,16 @@ static DWORD WINAPI poll_thread(LPVOID unused)
         PostMessage(g_main, WM_APP_DATA, 0, (LPARAM)data);
         WaitForSingleObject(g_wake, (DWORD)g_refresh * 1000);
     }
+}
+
+static DWORD WINAPI photo_thread(LPVOID arg)
+{
+    PHOTO_REPLY *reply = (PHOTO_REPLY *)arg;
+    char path[64];
+    sprintf(path, "/foto?hex=%s", reply->hex);
+    reply->data = http_get_n(path, &reply->len);
+    PostMessage(g_main, WM_APP_PHOTO, 0, (LPARAM)reply);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ dados */
@@ -480,9 +516,84 @@ static void invalidate_panels(void)
     InvalidateRect(g_main, &rc, FALSE);
 }
 
+static void photo_clear(void)
+{
+    free(g_photo_data);
+    g_photo_data = NULL;
+    g_photo_bmi = NULL;
+    g_photo_bits = NULL;
+    g_photo_by[0] = '\0';
+    g_photo_hex[0] = '\0';
+    g_photo_state = PH_NONE;
+}
+
+/* pede a foto só depois de 0,6 s na mesma aeronave: andar pela lista com as setas não gera pedidos */
+static void photo_want(void)
+{
+    if (!strcmp(g_sel, g_photo_hex)) return;
+    photo_clear();
+    if (g_sel[0]) {
+        g_photo_state = PH_LOADING;
+        SetTimer(g_main, TIMER_PHOTO, 600, NULL);
+    } else KillTimer(g_main, TIMER_PHOTO);
+}
+
+static void photo_start(void)
+{
+    PHOTO_REPLY *reply;
+    DWORD tid;
+    HANDLE th;
+    KillTimer(g_main, TIMER_PHOTO);
+    if (!g_sel[0]) return;
+    reply = (PHOTO_REPLY *)calloc(1, sizeof(PHOTO_REPLY));
+    if (!reply) return;
+    copyz(reply->hex, g_sel, sizeof(reply->hex));
+    copyz(g_photo_hex, g_sel, sizeof(g_photo_hex));
+    th = CreateThread(NULL, 0, photo_thread, reply, 0, &tid);
+    if (th) CloseHandle(th);
+    else free(reply);
+}
+
+static void on_photo(PHOTO_REPLY *reply)
+{
+    char *nl, *f[4];
+    int n;
+    if (strcmp(reply->hex, g_photo_hex) || g_photo_state != PH_LOADING) {   /* resposta velha */
+        free(reply->data);
+        free(reply);
+        return;
+    }
+    g_photo_state = PH_ERROR;
+    if (reply->data && (nl = strstr(reply->data, "\r\n")) != NULL) {
+        *nl = '\0';
+        if (!strncmp(reply->data, "OK\t", 3)) {
+            const char *bmp = nl + 2;
+            int left = reply->len - (int)(bmp - reply->data);
+            const BITMAPFILEHEADER *fh = (const BITMAPFILEHEADER *)bmp;
+            const BITMAPINFOHEADER *ih = (const BITMAPINFOHEADER *)(bmp + sizeof(BITMAPFILEHEADER));
+            n = split_tabs(reply->data, f, 4);
+            if (left > (int)(sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER)) && bmp[0] == 'B' && bmp[1] == 'M' &&
+                ih->biSize >= sizeof(BITMAPINFOHEADER) && (ih->biBitCount == 8 || ih->biBitCount == 24) &&
+                (long)fh->bfOffBits < left) {
+                copyz(g_photo_by, n > 1 ? f[1] : "", sizeof(g_photo_by));
+                g_photo_bmi = (BITMAPINFO *)ih;
+                g_photo_bits = bmp + fh->bfOffBits;
+                g_photo_data = reply->data;
+                reply->data = NULL;
+                g_photo_state = PH_OK;
+            }
+        } else if (!strcmp(reply->data, "NADA")) g_photo_state = PH_NOTHING;
+        else if (!strcmp(reply->data, "ESPERA")) g_photo_state = PH_LATER;
+    }
+    free(reply->data);
+    free(reply);
+    invalidate_panels();
+}
+
 static void select_plane(const char *hex)
 {
     copyz(g_sel, hex, sizeof(g_sel));
+    photo_want();
     ensure_visible();
     invalidate_panels();
 }
@@ -947,6 +1058,7 @@ static void list_selected(void)
     int i = (int)SendMessage(g_list, LB_GETCURSEL, 0, 0);
     if (g_suppress_sel || i < 0 || i >= g_nplanes) return;
     copyz(g_sel, g_planes[g_order[i]].hex, sizeof(g_sel));
+    photo_want();
     invalidate_panels();
 }
 
@@ -959,6 +1071,42 @@ static void detail_pair(HDC dc, int x, int y, int w, const char *label, const ch
     text_at(dc, g_font, C_MUTED, &r, label, DT_LEFT | DT_SINGLELINE);
     SetRect(&r, x + 64, y, x + w - 4, y + 16);
     text_at(dc, g_bold, C_TEXT, &r, value[0] ? value : "—", DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+
+static void paint_photo(HDC dc, int x, int y, int r)
+{
+    RECT rc;
+    const char *msg = NULL;
+    fill_rect(dc, x, y, x + PHOTO_W + 2, y + PHOTO_H + 2, C_LINE);
+    if (g_photo_state == PH_OK) {
+        LONG w = g_photo_bmi->bmiHeader.biWidth, h = g_photo_bmi->bmiHeader.biHeight;
+        if (h < 0) h = -h;
+        SetStretchBltMode(dc, COLORONCOLOR);
+        StretchDIBits(dc, x + 1, y + 1, PHOTO_W, PHOTO_H, 0, 0, w, h, g_photo_bits, g_photo_bmi,
+                      DIB_RGB_COLORS, SRCCOPY);
+    } else {
+        fill_rect(dc, x + 1, y + 1, x + PHOTO_W + 1, y + PHOTO_H + 1, RGB(0xE9, 0xEE, 0xF4));
+        SetRect(&rc, x + 10, y + PHOTO_H / 2 - 14, x + PHOTO_W - 8, y + PHOTO_H);
+        text_at(dc, g_font, C_MUTED, &rc,
+                g_photo_state == PH_LOADING ? "Buscando foto..." :
+                g_photo_state == PH_NOTHING ? "Sem foto desta aeronave" :
+                g_photo_state == PH_LATER ? "Foto indisponível agora" : "Não deu para baixar a foto",
+                DT_CENTER | DT_WORDBREAK);
+    }
+    x += PHOTO_W + 14;
+    SetRect(&rc, x, y + 2, r, y + 18);
+    text_at(dc, g_font, C_MUTED, &rc, "Foto", DT_LEFT | DT_SINGLELINE);
+    if (g_photo_state == PH_OK) {
+        SetRect(&rc, x, y + 18, r, y + 50);
+        text_at(dc, g_bold, C_TEXT, &rc, g_photo_by[0] ? g_photo_by : "autor não informado", DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
+        msg = "planespotters.net";
+    } else if (g_photo_state == PH_NOTHING) msg = "Ninguém publicou uma foto dela no planespotters.net.";
+    else if (g_photo_state == PH_LATER) msg = "O limite de pedidos ao planespotters.net chegou; tente mais tarde.";
+    else if (g_photo_state == PH_ERROR) msg = "O gateway não respondeu à foto.";
+    if (msg) {
+        SetRect(&rc, x, g_photo_state == PH_OK ? y + 50 : y + 18, r, y + PHOTO_H);
+        text_at(dc, g_font, g_photo_state == PH_OK ? C_NAVY2 : C_MUTED, &rc, msg, DT_LEFT | DT_WORDBREAK);
+    }
 }
 
 static void paint_details(HDC dc, int l, int t, int r, int b)
@@ -1048,6 +1196,7 @@ static void paint_details(HDC dc, int l, int t, int r, int b)
     a[0] = '\0';
     if (p->seen != NO_VALUE) sprintf(a, p->seen < 2 ? "agora" : "há %d s", p->seen);
     detail_pair(dc, x, y, half, "Visto", a);
+    paint_photo(dc, x, b - PHOTO_H - 14, r - 14);     /* sempre no mesmo lugar, com ou sem companhia */
 }
 
 /* triângulo de ordenação: para baixo = decrescente */
@@ -1240,7 +1389,9 @@ static void about(void)
     mb.lpszText = APP_NAME " versão " APP_VERSION "\r\n\r\n"
                   "Radar de aviões ADS-B para Windows 95, 98 e ME.\r\n"
                   "Dados do receptor de Franca/SP: radar.meulab.fun\r\n"
-                  "(tar1090) e adsb.meulab.fun, pelo gateway radar98.py.\r\n\r\n"
+                  "(tar1090) e adsb.meulab.fun, pelo gateway radar98.py.\r\n"
+                  "Fotos das aeronaves: planespotters.net (os direitos\r\n"
+                  "são dos fotógrafos, cujo nome aparece com a foto).\r\n\r\n"
                   "Feito com Open Watcom C.\r\n\r\n"
                   "© Copyright Eliel9012 2026";
     mb.dwStyle = MB_OK | MB_USERICON;
@@ -1330,7 +1481,7 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_GETMINMAXINFO:
         ((MINMAXINFO *)lp)->ptMinTrackSize.x = 720;
-        ((MINMAXINFO *)lp)->ptMinTrackSize.y = 520;
+        ((MINMAXINFO *)lp)->ptMinTrackSize.y = 600;
         return 0;
     case WM_ERASEBKGND:
         return 1;
@@ -1351,6 +1502,12 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_APP_DATA:
         on_data((char *)lp);
+        return 0;
+    case WM_APP_PHOTO:
+        on_photo((PHOTO_REPLY *)lp);
+        return 0;
+    case WM_TIMER:
+        if (wp == TIMER_PHOTO) photo_start();
         return 0;
     case WM_COMMAND:
         switch (LOWORD(wp)) {

@@ -9,7 +9,12 @@ um HTTP/1.0 bem simples, em windows-1252, uma linha por item, campos separados p
                        squawk  lat  lon  dist_km  azimute  visto_s  rssi  operador  pais  categoria  emergencia
                    T   hex  lat,lon  lat,lon ...          (rastro, do mais antigo ao mais novo)
                    P   nome  lat  lon                       (lugares de referência, de places.txt)
+  GET /foto?hex=HEX  ->  OK  fotografo  link  + "\r\n" + BMP 8 bits (180x120), ou NADA (sem foto), ou ESPERA
   GET /ping    ->  OK  Radar98
+
+Fotos: planespotters.net, só da aeronave que o Radar 98 seleciona. Ficam em fotos/ (dados pelo tempo do
+Cache-Control da API, imagem até 1 ano, como manda o servidor das miniaturas), com no máximo uma consulta a
+cada 2 s e PHOTO_DAY_MAX por dia. Precisa do Pillow para converter o JPEG em BMP; sem ele, responde NADA.
 
 Campos vazios quando não há dado; alt_ft = "chao" para aeronave no solo. Só biblioteca padrão.
 """
@@ -19,9 +24,12 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -34,6 +42,13 @@ EXTRA_EVERY = 30         # segundos entre leituras da API extra (operador, país
 IDLE_AFTER = 120         # sem pedidos por este tempo, para de buscar
 TRAIL_EVERY = 15         # segundos entre pontos do rastro
 TRAIL_POINTS = 16        # pontos guardados por aeronave (4 minutos)
+
+PHOTO_API = "https://api.planespotters.net/pub/photos/hex/"
+PHOTO_GAP = 2.0          # segundos entre pedidos ao planespotters
+PHOTO_DAY_MAX = 300      # pedidos por dia, no máximo (API + miniaturas)
+PHOTO_BACKOFF = 600      # pausa depois de 429 ou erro do servidor
+PHOTO_KEEP = 1500        # miniaturas guardadas em disco
+PHOTO_W, PHOTO_H = 180, 120
 
 
 def to98(value):
@@ -181,6 +196,106 @@ class Radar:
         return lines
 
 
+class Photos:
+    """Fotos do planespotters.net com cache em disco e freio de pedidos."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        os.makedirs(folder, exist_ok=True)
+        self.lock = threading.Lock()          # um pedido de cada vez
+        self.last = 0.0
+        self.day = ""
+        self.count = 0
+        self.pause_until = 0.0
+        try:
+            from PIL import Image  # noqa: F401
+            self.ok = True
+        except ImportError:
+            self.ok = False
+            log.warning("fotos: Pillow não instalado, fotos desligadas")
+
+    def _meta_path(self, hexid):
+        return os.path.join(self.folder, hexid + ".json")
+
+    def _ask(self, url):
+        """Um pedido HTTP respeitando o intervalo e o limite do dia. Devolve (bytes, max_age) ou None."""
+        today = time.strftime("%Y-%m-%d")
+        if today != self.day:
+            self.day, self.count = today, 0
+        if time.time() < self.pause_until or self.count >= PHOTO_DAY_MAX:
+            return None
+        wait = self.last + PHOTO_GAP - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        self.last = time.monotonic()
+        self.count += 1
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=10) as response:
+                match = re.search(r"max-age=(\d+)", response.headers.get("Cache-Control", ""))
+                return response.read(), int(match.group(1)) if match else 3600
+        except urllib.error.HTTPError as error:
+            if error.code == 429 or error.code >= 500:
+                self.pause_until = time.time() + PHOTO_BACKOFF
+                log.warning("fotos: HTTP %s, pausa de %d s", error.code, PHOTO_BACKOFF)
+            return None
+        except Exception as error:  # noqa: BLE001 - rede: tenta outra hora
+            log.warning("fotos: %s", error)
+            return None
+
+    def _prune(self):
+        files = sorted((entry.stat().st_mtime, entry.path) for entry in os.scandir(self.folder) if entry.name.endswith(".bmp"))
+        for _, path in files[:-PHOTO_KEEP]:
+            os.remove(path)
+
+    def get(self, hexid):
+        """("ok", fotografo, link, bmp) | ("nada",) | ("espera",)"""
+        if not self.ok or not re.fullmatch(r"[0-9a-f]{6}", hexid):
+            return ("nada",)
+        with self.lock:
+            now = time.time()
+            try:
+                meta = json.load(open(self._meta_path(hexid), encoding="utf-8"))
+            except (OSError, ValueError):
+                meta = None
+            if not meta or now > meta.get("expira", 0):
+                answer = self._ask(PHOTO_API + hexid)
+                if answer is None:
+                    if not meta:
+                        return ("espera",)
+                else:
+                    try:
+                        photos = json.loads(answer[0]).get("photos") or []
+                    except ValueError:
+                        photos = []
+                    first = photos[0] if photos else {}
+                    meta = {"expira": now + answer[1], "id": str(first.get("id", "")),
+                            "thumb": (first.get("thumbnail") or {}).get("src", ""),
+                            "fotografo": first.get("photographer", ""), "link": first.get("link", "")}
+                    json.dump(meta, open(self._meta_path(hexid), "w", encoding="utf-8"))
+            if not meta.get("id") or not re.fullmatch(r"\d+", meta["id"]) or not meta.get("thumb", "").startswith("https://"):
+                return ("nada",)
+            image = os.path.join(self.folder, meta["id"] + ".bmp")
+            if not os.path.exists(image) or now - os.path.getmtime(image) > 365 * 86400:
+                answer = self._ask(meta["thumb"])
+                if answer is None:
+                    return ("espera",)
+                self._convert(answer[0], image)
+                self._prune()
+            return ("ok", meta.get("fotografo", ""), meta.get("link", ""), open(image, "rb").read())
+
+    @staticmethod
+    def _convert(jpeg, path):
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(jpeg)).convert("RGB")
+        scale = max(PHOTO_W / im.width, PHOTO_H / im.height)    # preenche 180x120 e corta o que sobrar
+        im = im.resize((max(PHOTO_W, round(im.width * scale)), max(PHOTO_H, round(im.height * scale))), Image.LANCZOS)
+        left, top = (im.width - PHOTO_W) // 2, (im.height - PHOTO_H) // 2
+        im = im.crop((left, top, left + PHOTO_W, top + PHOTO_H))
+        im.convert("P", palette=Image.Palette.ADAPTIVE, colors=256).save(path + ".tmp", "BMP")
+        os.replace(path + ".tmp", path)
+
+
 def load_places(path):
     places = []
     if os.path.exists(path):
@@ -194,12 +309,26 @@ def load_places(path):
     return places
 
 
-def make_handler(radar):
+def make_handler(radar, photos):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
 
         def do_GET(self):  # noqa: N802 - nome exigido pelo http.server
-            path = self.path.split("?", 1)[0]
+            path, _, query = self.path.partition("?")
+            if path == "/foto":
+                hexid = urllib.parse.parse_qs(query).get("hex", [""])[0].lower()
+                result = photos.get(hexid)
+                if result[0] == "ok":
+                    body = ("OK\t%s\t%s\r\n" % (to98(result[1]), to98(result[2]))).encode("cp1252", "replace") + result[3]
+                else:
+                    body = ("NADA\r\n" if result[0] == "nada" else "ESPERA\r\n").encode("ascii")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/radar":
                 status, lines = 200, radar.report()
             elif path == "/ping":
@@ -229,11 +358,13 @@ def main():
     parser.add_argument("--extra", default=os.environ.get("RADAR98_EXTRA", "https://adsb.meulab.fun"),
                         help="API extra com /api/live e /api/summary (vazio para desligar)")
     parser.add_argument("--places", default=os.path.join(HERE, "places.txt"))
+    parser.add_argument("--photos", default=os.environ.get("RADAR98_PHOTOS", os.path.join(HERE, "fotos")),
+                        help="pasta do cache de fotos do planespotters")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     radar = Radar(args.source, args.extra, load_places(args.places))
     threading.Thread(target=radar.loop, daemon=True).start()
-    server = ThreadingHTTPServer((args.bind, args.port), make_handler(radar))
+    server = ThreadingHTTPServer((args.bind, args.port), make_handler(radar, Photos(args.photos)))
     server.daemon_threads = True
     log.info("Radar 98 em %s:%d, fonte %s", args.bind, args.port, args.source)
     server.serve_forever()
