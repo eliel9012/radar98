@@ -1,0 +1,22 @@
+# nome;latitude;longitude  (lugares desenhados no radar como referência)
+Ribeirão Preto;-21.1775;-47.8103
+Uberaba;-19.7472;-47.9381
+Uberlândia;-18.9186;-48.2772
+São José do Rio Preto;-20.8113;-49.3758
+Barretos;-20.5531;-48.5698
+Araraquara;-21.7845;-48.1780
+Bauru;-22.3246;-49.0871
+Campinas;-22.9056;-47.0608
+São Paulo;-23.5505;-46.6333
+Guarulhos;-23.4356;-46.4731
+Poços de Caldas;-21.7878;-46.5614
+Passos;-20.7189;-46.6097
+Varginha;-21.5514;-45.4303
+Belo Horizonte;-19.9167;-43.9345
+Montes Claros;-16.7350;-43.8617
+Goiânia;-16.6869;-49.2648
+Brasília;-15.7939;-47.8828
+Rio de Janeiro;-22.9068;-43.1729
+Campo Grande;-20.4697;-54.6201
+Presidente Prudente;-22.1256;-51.3889
+Curitiba;-25.4284;-49.2733

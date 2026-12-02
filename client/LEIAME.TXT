@@ -1,0 +1,31 @@
+RADAR 98 versão 1.0
+===================
+
+Radar de aviões ADS-B para Windows 95, 98 e ME.
+
+Mostra os aviões captados pelo receptor de Franca/SP (radar.meulab.fun e
+adsb.meulab.fun) numa tela de radar, com lista ordenável e detalhes.
+
+COMO USAR
+  1. Copie RADAR98.EXE e RADAR98.INI para a mesma pasta.
+  2. No RADAR98.INI, Host e Port apontam para o gateway radar98.py
+     (no Pi Zero Retro: Host=192.168.78.1, Port=9871).
+  3. Abra o RADAR98.EXE.
+
+TECLAS E MOUSE
+  Clique num avião (radar ou lista)  mostra os detalhes
+  + / -  ou roda do mouse            aproxima / afasta
+  Clique no título de uma coluna     ordena (clique de novo inverte)
+  F5                                 atualiza agora
+  R / T / C                          rastros / rótulos / cidades
+  Esc                                limpa a seleção
+
+CORES
+  A cor do avião é a altitude: laranja perto do chão, verde, azul e
+  roxo acima de 40.000 pés. Vermelho = emergência (7500, 7600, 7700).
+
+O Windows 98 não fala o HTTPS de hoje, por isso o programa conversa com
+um gateway pequeno (radar98.py) que busca os dados na internet e devolve
+texto simples. Código-fonte: https://github.com/eliel9012/radar98
+
+© Copyright Eliel9012 2026 - licença MIT.
