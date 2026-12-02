@@ -1705,6 +1705,28 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProc(hwnd, msg, wp, lp);
 }
 
+/* Janela inicial cabe na tela (o CF-27 tem 800x600): no maximo 90% da area util, centralizada.
+ * Maximizar continua no botao da barra de titulo. */
+static void fit_window(int *x, int *y, int *w, int *h)
+{
+    RECT wa;
+    int aw, ah;
+
+    if (!SystemParametersInfo(SPI_GETWORKAREA, 0, &wa, 0)) {
+        wa.left = wa.top = 0;
+        wa.right = GetSystemMetrics(SM_CXSCREEN);
+        wa.bottom = GetSystemMetrics(SM_CYSCREEN);
+    }
+    aw = wa.right - wa.left;
+    ah = wa.bottom - wa.top;
+    if (*w > aw * 9 / 10) *w = aw * 9 / 10;
+    if (*h > ah * 9 / 10) *h = ah * 9 / 10;
+    if (*w < 320) *w = 320;
+    if (*h < 240) *h = 240;
+    *x = wa.left + (aw - *w) / 2;
+    *y = wa.top + (ah - *h) / 2;
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS wc;
@@ -1712,6 +1734,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     MSG m;
     HACCEL accel;
     DWORD tid;
+    int win_x, win_y;
     (void)prev;
     (void)cmd;
 
@@ -1743,8 +1766,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     wc.lpszClassName = "Radar98Main";
     RegisterClass(&wc);
 
+    fit_window(&win_x, &win_y, &g_win_w, &g_win_h);
     CreateWindowEx(0, "Radar98Main", APP_NAME, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-                   CW_USEDEFAULT, CW_USEDEFAULT, g_win_w, g_win_h, NULL, make_menu(), inst, NULL);
+                   win_x, win_y, g_win_w, g_win_h, NULL, make_menu(), inst, NULL);
     if (!g_main) return 1;
     SendMessage(g_main, WM_SETICON, ICON_SMALL, (LPARAM)g_icon_small);
     set_check(CMD_TRAILS, g_trails);
