@@ -1,7 +1,7 @@
 /*
  * Radar 98 - radar de aviões ADS-B para Windows 95/98/ME.
  * Lê o gateway radar98.py (HTTP/1.0, texto windows-1252 separado por TAB).
- * Compilar com Open Watcom: veja build.sh / BUILDOW.BAT.
+ * Compilar com Open Watcom: veja build.sh / BUILDOW.BAT; para Windows NT PowerPC, ntppc/build.sh.
  *
  * A aparência segue as enciclopédias multimídia de 1999: moldura preta, localizador à
  * esquerda, mapa de atlas e a aeronave escolhida como um artigo. Tudo é desenhado aqui
@@ -19,6 +19,13 @@
 
 #define APP_NAME     "Radar 98"
 #define APP_VERSION  "2.0"
+#ifdef _M_PPC                                    /* ntppc/build.sh */
+#define APP_SYSTEM   "Windows NT 4.0 PowerPC."
+#define APP_COMPILER "Feito com GCC."
+#else
+#define APP_SYSTEM   "Windows 95, 98 e ME."
+#define APP_COMPILER "Feito com Open Watcom C."
+#endif
 #define MAX_PLANES   400
 #define MAX_PLACES   64
 #define MAX_TRAIL    16
@@ -992,6 +999,8 @@ static void photo_start(void)
     else free(reply);
 }
 
+#define BMP_HEAD 14                              /* o BITMAPFILEHEADER no arquivo, sem folga entre os campos */
+
 static void on_photo(PHOTO_REPLY *reply)
 {
     char *nl, *f[4];
@@ -1005,20 +1014,24 @@ static void on_photo(PHOTO_REPLY *reply)
     if (reply->data && (nl = strstr(reply->data, "\r\n")) != NULL) {
         *nl = '\0';
         if (!strncmp(reply->data, "OK\t", 3)) {
-            const char *bmp = nl + 2;
-            int left = reply->len - (int)(bmp - reply->data);
-            const BITMAPFILEHEADER *fh = (const BITMAPFILEHEADER *)bmp;
-            const BITMAPINFOHEADER *ih = (const BITMAPINFOHEADER *)(bmp + sizeof(BITMAPFILEHEADER));
+            const unsigned char *bmp = (const unsigned char *)nl + 2;
+            int left = reply->len - (int)(nl + 2 - reply->data);
+            long bits = left > BMP_HEAD ? (long)(bmp[10] | bmp[11] << 8 | (DWORD)bmp[12] << 16 | (DWORD)bmp[13] << 24) - BMP_HEAD : 0;
             n = split_tabs(reply->data, f, 4);
-            if (left > (int)(sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER)) && bmp[0] == 'B' && bmp[1] == 'M' &&
-                ih->biSize >= sizeof(BITMAPINFOHEADER) && (ih->biBitCount == 8 || ih->biBitCount == 24) &&
-                (long)fh->bfOffBits < left) {
-                copyz(g_photo_by, n > 1 ? f[1] : "", sizeof(g_photo_by));
-                g_photo_bmi = (BITMAPINFO *)ih;
-                g_photo_bits = bmp + fh->bfOffBits;
-                g_photo_data = reply->data;
-                reply->data = NULL;
-                g_photo_state = PH_OK;
+            copyz(g_photo_by, n > 1 ? f[1] : "", sizeof(g_photo_by));
+            left -= BMP_HEAD;
+            if (left > (int)sizeof(BITMAPINFOHEADER) && bmp[0] == 'B' && bmp[1] == 'M') {
+                /* o BITMAPINFO vai para o começo da memória: no PowerPC ele precisa estar alinhado */
+                BITMAPINFOHEADER *ih = (BITMAPINFOHEADER *)reply->data;
+                memmove(reply->data, bmp + BMP_HEAD, (size_t)left);
+                if (ih->biSize >= sizeof(BITMAPINFOHEADER) && (ih->biBitCount == 8 || ih->biBitCount == 24) &&
+                    bits > 0 && bits < left) {
+                    g_photo_bmi = (BITMAPINFO *)ih;
+                    g_photo_bits = reply->data + bits;
+                    g_photo_data = reply->data;
+                    reply->data = NULL;
+                    g_photo_state = PH_OK;
+                }
             }
         } else if (!strcmp(reply->data, "NADA")) g_photo_state = PH_NOTHING;
         else if (!strcmp(reply->data, "ESPERA")) g_photo_state = PH_LATER;
@@ -2627,14 +2640,14 @@ static LRESULT CALLBACK about_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         tile(dc, 104, 78, 134, 118, 1);
         text_box(dc, g_title, C_WHITE, 148, 36, b.w - 10, 70, "Radar 98", TX_LEFT);
         text_box(dc, g_font, C_GOLD, 148, 72, b.w - 10, 88, "versão " APP_VERSION, TX_LEFT);
-        text_box(dc, g_font, C_GHOST, 148, 90, b.w - 10, 120, "Radar de aviões ADS-B para\nWindows 95, 98 e ME.",
+        text_box(dc, g_font, C_GHOST, 148, 90, b.w - 10, 120, "Radar de aviões ADS-B para\n" APP_SYSTEM,
                  DT_LEFT | DT_NOPREFIX);
         text_box(dc, g_font, C_GHOST, 14, 130, b.w - 14, 208,
                  "Dados do receptor de Franca/SP: radar.meulab.fun (tar1090) e adsb.meulab.fun, pelo gateway radar98.py.\n"
                  "Fotos: planespotters.net. Os direitos são dos fotógrafos, cujo nome aparece com a foto.\n"
                  "Avisa quando aparece um avião em emergência (7500, 7600, 7700) ou raro.",
                  DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-        text_box(dc, g_font, C_CAPTION, 14, 212, b.w - 14, 228, "Feito com Open Watcom C.", TX_LEFT);
+        text_box(dc, g_font, C_CAPTION, 14, 212, b.w - 14, 228, APP_COMPILER, TX_LEFT);
         text_box(dc, g_bold, C_WHITE, 14, 238, b.w - 100, 256, "© Copyright Eliel9012 2026", TX_LEFT);
         frame_rect(dc, b.w - 84, 236, b.w - 14, 256, C_CAPTION);
         text_box(dc, g_font, C_WHITE, b.w - 84, 236, b.w - 14, 256, "OK", TX_CENTER);
@@ -2720,7 +2733,7 @@ static void layout(void)
     dc = GetDC(g_main);
     y = EDGE + CAP_H + 5;
     x = EDGE + 10 + text_width(dc, g_font, "Localizar") + 8;
-    place(g_find, x, y + 1, EDGE + INDEX_W, y + 18, 1);
+    place(g_find, x + 3, y + 3, EDGE + INDEX_W, y + 18, 1);
     x = EDGE + INDEX_W + 8;
     for (i = B_HOME; i <= B_HELP; i++) {
         char plain[24], *amp;
@@ -2767,6 +2780,9 @@ static void paint_main(HWND hwnd)
     /* barra de navegação: fio com um tracinho antes de cada item */
     fill_rect(dc, EDGE + 2, y - 1, b.w - EDGE - 2, y, C_LINE);
     fill_rect(dc, EDGE + 2, y, EDGE + 3, y + 7, C_LINE);
+    GetWindowRect(g_find, &rc);                      /* a caixa branca em volta do campo centraliza o texto */
+    MapWindowPoints(NULL, hwnd, (POINT *)&rc, 2);
+    fill_rect(dc, rc.left - 3, rc.top - 2, rc.right, rc.bottom, C_WHITE);
     text_box(dc, g_font, C_WHITE, EDGE + 10, y + 5, EDGE + 80, y + 24, "&Localizar", DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     for (i = B_HOME; i <= B_HELP; i++) {
         GetWindowRect(g_btn[i].hwnd, &rc);

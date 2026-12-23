@@ -1,7 +1,8 @@
 RADAR 98 versão 2.0
 ===================
 
-Radar de aviões ADS-B para Windows 95, 98 e ME.
+Radar de aviões ADS-B para Windows 95, 98 e ME. Há outro RADAR98.EXE para
+o Windows NT 4.0 PowerPC.
 
 Mostra os aviões captados pelo receptor de Franca/SP (radar.meulab.fun e
 adsb.meulab.fun) como numa enciclopédia em CD-ROM: o mapa é uma folha de

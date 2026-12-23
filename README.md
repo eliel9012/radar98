@@ -1,6 +1,7 @@
 # Radar 98
 
-An ADS-B aircraft radar for **Windows 95 / 98 / ME**, written in C89 for Win32 with Open Watcom.
+An ADS-B aircraft radar for **Windows 95 / 98 / ME** and **Windows NT 4.0 for PowerPC**, written in C89 for Win32 with
+Open Watcom.
 It shows live traffic from a [tar1090](https://github.com/wiedehopf/tar1090) receiver and is laid out like a
 CD-ROM encyclopedia from around 2000: the map is an atlas plate, the list is the index, and every aircraft
 has an article.
@@ -136,11 +137,28 @@ WATCOM=/path/to/open-watcom-v2 ./client/build.sh      # Linux or macOS
 or `BUILDOW.BAT` on Windows with Open Watcom set up. It builds with zero warnings at `-w4`.
 `client/mkicon.py` regenerates the icon. Source files are cp1252 with CRLF line endings.
 
+### Windows NT 4.0 PowerPC
+
+```sh
+WATCOM=/path/to/open-watcom-v2 ./client/ntppc/build.sh      # client/ntppc/build/RADAR98.EXE
+```
+
+The same `RADAR98.C`, built without any Microsoft tool: GCC from the `devkitpro/devkitppc` container (docker) compiles it as
+little-endian PowerPC against Open Watcom's Windows headers, and `elf2pe.py` turns the result into an NT program. `crt.c` holds
+the few C library functions it needs, so the program imports only KERNEL32, USER32, GDI32 and WSOCK32.
+
+NT starts every 8-byte argument (a `POINT` by value, a `double`, an `__int64`) in an odd register, r3 to r9; GCC does not. When a
+call to Windows needs one, handle it in `main.c`, as `PtInRect` is.
+
+Tested in NT 4.0 (Portuguese) under the Ptolemy emulator at 1024×768, with live traffic; not on a real PowerPC machine.
+
+![Radar 98 in Windows NT 4.0 for PowerPC](docs/radar98-nt4-ppc.png)
+
 ---
 
 # Radar 98 (português)
 
-Radar de aviões ADS-B para **Windows 95 / 98 / ME**, em C89/Win32 com o Open Watcom. Mostra o tráfego ao
+Radar de aviões ADS-B para **Windows 95 / 98 / ME** e **Windows NT 4.0 PowerPC**, em C89/Win32. Mostra o tráfego ao
 vivo de um receptor [tar1090](https://github.com/wiedehopf/tar1090) como uma enciclopédia em CD-ROM de uns
 2000: o mapa é uma folha de atlas, a lista é o localizador e cada avião tem um artigo.
 
@@ -203,6 +221,9 @@ como usuário comum e o Windows 98 o encontra em `192.168.78.1:9871` pela USB.
 ## Compilar
 
 `WATCOM=/caminho/do/ow ./client/build.sh` no Linux ou no macOS, ou `BUILDOW.BAT` no Windows. Zero avisos com `-w4`.
+
+Para o Windows NT 4.0 PowerPC: `WATCOM=/caminho/do/ow ./client/ntppc/build.sh` (precisa de docker). É o mesmo `RADAR98.C`,
+compilado pelo GCC, sem ferramenta da Microsoft. Testado no emulador Ptolemy, não num PowerPC de verdade.
 
 ## Licença
 

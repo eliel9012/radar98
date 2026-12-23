@@ -9,3 +9,4 @@ gateway/.lock
 dist/
 gateway/fotos/
 gateway/tipos.json
+client/ntppc/build/
