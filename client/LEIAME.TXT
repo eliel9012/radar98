@@ -6,7 +6,7 @@ o Windows NT 4.0 PowerPC.
 
 Mostra os aviões captados pelo receptor de Franca/SP (radar.meulab.fun e
 adsb.meulab.fun) como numa enciclopédia em CD-ROM: o mapa é uma folha de
-atlas, a lista é o localizador e cada avião tem um artigo, com a foto dele
+atlas, a lista é o localizador e cada avião tem uma página, com a foto dele
 no planespotters.net e o nome do fotógrafo (os direitos da foto são dele).
 Cabe em 640x480 e funciona em 256 cores.
 
@@ -17,19 +17,19 @@ COMO USAR
   3. Abra o RADAR98.EXE.
 
 TECLAS E MOUSE
-  Clique num avião (mapa ou lista)   abre o artigo dele
+  Clique num avião (mapa ou lista)   abre a página dele
   F3, Ctrl+F ou Alt+L                procura por voo, tipo, matrícula...
-  Setas, PgUp, PgDn, Enter           andam na lista e abrem o artigo
-  Alt+Esquerda / Alt+Direita         artigo anterior / próximo
+  Setas, PgUp, PgDn, Enter           andam na lista e abrem a página
+  Alt+Esquerda / Alt+Direita         aeronave anterior / próxima
   + / -  ou roda do mouse            aproxima / afasta
   Clique no título de uma coluna     ordena (clique de novo inverte)
   Tab / Shift+Tab                    passa de um painel ou botão ao outro
   Alt + letra sublinhada             abre os menus
-  L / G                              mostra ou recolhe localizador / artigo
+  L / G                              mostra ou recolhe localizador / aeronave
   R / T / C / V                      rastros / rótulos / cidades / avisos
   A ou clique na faixa de aviso      abre o avião do aviso (× fecha)
   F5                                 atualiza agora
-  Esc                                fecha o artigo ou limpa a busca
+  Esc                                fecha a aeronave ou limpa a busca
   F1                                 sobre o programa
 
 AVISOS

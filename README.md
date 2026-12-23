@@ -4,11 +4,11 @@ An ADS-B aircraft radar for **Windows 95 / 98 / ME** and **Windows NT 4.0 for Po
 Open Watcom.
 It shows live traffic from a [tar1090](https://github.com/wiedehopf/tar1090) receiver and is laid out like a
 CD-ROM encyclopedia from around 2000: the map is an atlas plate, the list is the index, and every aircraft
-has an article.
+has its own page.
 
 *Português abaixo.*
 
-![An aircraft's article, next to the index and the map](docs/radar98-main.png)
+![An aircraft's page, next to the index and the map](docs/radar98-main.png)
 
 The screenshots are from Windows 95 at 800×600, with made-up traffic and a test drawing in place of the photo.
 
@@ -72,30 +72,30 @@ photographer's name is shown under every photo; the photos belong to their photo
 - Range 10–600 km with `+`/`-`, the mouse wheel or the on-map buttons.
 - **Index** ("Localizador"): search by flight, registration, type, operator, country, squawk or hex, and filter
   by airborne, on the ground, emergencies and rare aircraft, or within the map's range. Sort by any column.
-- **Article**: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
+- **Aircraft**: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
   bearing, position, category, signal, operator and country, plus a photo of the aircraft from
-  planespotters.net with the photographer's name. Back and forward go through the articles you opened.
+  planespotters.net with the photographer's name. Back and forward go through the aircraft you opened.
 - **Alerts**: when an aircraft in emergency (7500/7600/7700) or a rare aircraft appears, Radar 98 beeps, flashes
   the window if it's in the background and shows a banner on the map. Click the banner to open the aircraft's
-  article, or × to dismiss it; it goes away by itself after a minute. Each aircraft alerts once per session.
+  page, or × to dismiss it; it goes away by itself after a minute. Each aircraft alerts once per session.
 - When the gateway stops answering, the map keeps the last traffic and says so.
 - Fits 640×480 and works in 256 colours, with its own palette instead of dithering. In windows narrower than
-  700 pixels, opening an article folds the index away.
+  700 pixels, opening an aircraft folds the index away.
 - Auto refresh (5 s by default). Owner-drawn and double-buffered, so it doesn't flicker.
 - Settings in `RADAR98.INI` next to the EXE (see `client/RADAR98.INI.example`).
 
 | Key | Action |
 |-----|--------|
 | `F3`, `Ctrl+F` or `Alt+L` | search |
-| arrows, `PgUp`/`PgDn`, `Enter` | move through the index, open the article |
-| `Alt+Left` / `Alt+Right` | previous / next article |
+| arrows, `PgUp`/`PgDn`, `Enter` | move through the index, open the aircraft |
+| `Alt+Left` / `Alt+Right` | previous / next aircraft |
 | `+` / `-` | zoom |
 | `Tab` / `Shift+Tab` | next / previous panel or button |
 | `Alt+A`, `E`, `C`, `J`, `T`, `I` | File, View, Sort, Help, filter, home page |
-| `L` / `G` | show or fold the index / the article |
+| `L` / `G` | show or fold the index / the aircraft |
 | `R` / `T` / `C` / `V` | trails / labels / cities / alerts on or off |
 | `A` | open the aircraft in the alert |
-| `F5` / `F1` / `Esc` | refresh now / about / close the article or clear the search |
+| `F5` / `F1` / `Esc` | refresh now / about / close the aircraft or clear the search |
 
 All artwork is original and drawn with GDI calls; there are no bitmaps in the program apart from its icon.
 
@@ -160,7 +160,7 @@ Tested in NT 4.0 (Portuguese) under the Ptolemy emulator at 1024×768, with live
 
 Radar de aviões ADS-B para **Windows 95 / 98 / ME** e **Windows NT 4.0 PowerPC**, em C89/Win32. Mostra o tráfego ao
 vivo de um receptor [tar1090](https://github.com/wiedehopf/tar1090) como uma enciclopédia em CD-ROM de uns
-2000: o mapa é uma folha de atlas, a lista é o localizador e cada avião tem um artigo.
+2000: o mapa é uma folha de atlas, a lista é o localizador e cada avião tem uma página.
 
 ## Como funciona
 
@@ -185,7 +185,7 @@ O gateway converte o JPEG em BMP com o Pillow, então o 98 não precisa decodifi
 ## Avisos
 
 Quando aparece um avião em emergência (7500, 7600, 7700) ou um avião raro, o programa apita, pisca a janela
-se ela estiver atrás de outras e mostra uma faixa no mapa. Clique na faixa para abrir o artigo do avião, ou no ×
+se ela estiver atrás de outras e mostra uma faixa no mapa. Clique na faixa para abrir a página do avião, ou no ×
 para fechar; ela some sozinha depois de um minuto. Cada avião avisa uma vez por sessão, e `V` liga ou desliga.
 
 O gateway decide o que é raro: marca militar ou "interessante" do banco do tar1090, uma lista fixa de tipos
@@ -201,11 +201,11 @@ vistos em no máximo 1 outro dia nos últimos 60.
 - Alcance de 10 a 600 km com `+`/`-`, roda do mouse ou os botões no mapa.
 - **Localizador**: procura por voo, matrícula, tipo, operador, país, squawk ou hex; filtra por em voo, no solo,
   emergências e raros ou dentro do alcance do mapa; ordena por qualquer coluna.
-- **Artigo**: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição, categoria,
-  sinal, operador, país e a foto do avião. Voltar e avançar percorrem os artigos abertos.
+- **Aeronave**: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição, categoria,
+  sinal, operador, país e a foto do avião. Voltar e avançar percorrem as aeronaves abertas.
 - Se o gateway para de responder, o mapa fica com o último tráfego e avisa.
 - Cabe em 640×480 e funciona em 256 cores, com paleta própria. Em janelas com menos de 700 pixels de largura,
-  abrir um artigo recolhe o localizador.
+  abrir uma aeronave recolhe o localizador.
 - Atualiza sozinho (5 s) e `F5` atualiza na hora. As teclas estão na tabela acima e no `client/LEIAME.TXT`.
 - Configuração no `RADAR98.INI`, na pasta do EXE.
 

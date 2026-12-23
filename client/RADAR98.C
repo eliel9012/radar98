@@ -121,8 +121,8 @@ typedef struct {
 } BUTTON;
 static BUTTON g_btn[NBUTTONS] = {
     { BK_TEXT,    CMD_HOME,    "&Início",      "Volta à página inicial.", NULL },
-    { BK_BACK,    CMD_BACK,    "",             "Artigo anterior (Alt+Esquerda)", NULL },
-    { BK_FORWARD, CMD_FORWARD, "",             "Próximo artigo (Alt+Direita)", NULL },
+    { BK_BACK,    CMD_BACK,    "",             "Aeronave anterior (Alt+Esquerda)", NULL },
+    { BK_FORWARD, CMD_FORWARD, "",             "Próxima aeronave (Alt+Direita)", NULL },
     { BK_TEXT,    0,           "&Arquivo",     NULL, NULL },
     { BK_TEXT,    0,           "&Exibir",      NULL, NULL },
     { BK_TEXT,    0,           "&Classificar", "Escolhe a ordem da lista.", NULL },
@@ -1573,7 +1573,7 @@ static void paint_map(HDC mem, int w, int h)
         sprintf(buf + strlen(buf), "; %s", plane_name(sel));
         if (sel->dist >= 0) sprintf(buf + strlen(buf), " a %.0f km, %03.0f°", sel->dist, sel->brg);
     }
-    if (!sel && w > 420) strcat(buf, "; clique num avião para abrir o artigo dele");
+    if (!sel && w > 420) strcat(buf, "; clique num avião para ver os dados dele");
     text_box(mem, g_font, C_WHITE, x + 8, 2, w - 4, STRIP_H - 1, buf, TX_LEFT);
     if (GetFocus() == g_scope) focus_rect(mem, 3, 3, w - 3, STRIP_H - 2);
 
@@ -1799,7 +1799,7 @@ static void scope_tip(char *out, int mx, int my)
     out[0] = '\0';
     if (g_home) return;
     if (PtInRect(&g_alert_close, pt)) strcpy(out, "Fecha este aviso.");
-    else if (PtInRect(&g_alert_rc, pt)) strcpy(out, "Abre o artigo desta aeronave (A)");
+    else if (PtInRect(&g_alert_rc, pt)) strcpy(out, "Mostra esta aeronave (A)");
     else if (PtInRect(&g_btn_in, pt)) strcpy(out, "Aproxima o mapa (+)");
     else if (PtInRect(&g_btn_out, pt)) strcpy(out, "Afasta o mapa (-)");
     else if (my >= STRIP_H && (i = plane_near(mx, my)) >= 0) {
@@ -1963,7 +1963,7 @@ static void paint_list(HWND hwnd)
         text_box(dc, g_bold, C_TEXT, 18, LIST_TOP + 6, 3 + w - 8, b.h - 6,
                  g_nplanes ? "Nenhum resultado." : g_updated[0] ? "Nenhuma aeronave no ar." : "Sem dados ainda.",
                  DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
-    if (focus && selected_row() < 0) focus_rect(dc, 5, LIST_TOP + 1, 3 + w - 2, LIST_TOP + ROW_H);
+    if (focus && selected_row() < 0) focus_rect(dc, 5, LIST_TOP + 1, 3 + w - 2, LIST_TOP + (g_nrows ? ROW_H : 24));
     sb_paint(dc, &g_list_sb);
     fill_rect(dc, 0, b.h - 3, b.w, b.h, C_FRAME);     /* a última linha pode passar da moldura */
     buffer_end(hwnd, &b);
@@ -2050,10 +2050,10 @@ static void paint_head(HWND hwnd)
     char buf[160], alt[24];
     int right = b.w - 8, x;
     fill_rect(dc, 0, 0, b.w, b.h, C_WHITE);
-    text_box(dc, g_ghost, C_GHOST, 100, 2, b.w - 6, b.h, "Artigo", DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
-    x = text_width(dc, g_font, "Fechar artigo (Esc)");
+    text_box(dc, g_ghost, C_GHOST, 100, 2, b.w - 6, b.h, "Aeronave", DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+    x = text_width(dc, g_font, "Fechar (Esc)");
     SetRect(&g_head_close, right - x, 3, right, 18);
-    text_at(dc, g_font, C_LINK, &g_head_close, "Fechar artigo (Esc)", TX_LEFT);
+    text_at(dc, g_font, C_LINK, &g_head_close, "Fechar (Esc)", TX_LEFT);
     fill_rect(dc, g_head_close.left, 17, g_head_close.right, 18, C_LINK);
     text_box(dc, g_title, C_TITLE, 10, 3, p ? g_head_close.left - 6 : b.w - 8, 38, p ? plane_name(p) : g_history[g_hpos < 0 ? 0 : g_hpos], TX_LEFT);
     if (!p) copyz(buf, "A aeronave saiu do alcance do receptor.", sizeof(buf));
