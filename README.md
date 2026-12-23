@@ -1,12 +1,15 @@
 # Radar 98
 
 An ADS-B aircraft radar for **Windows 95 / 98 / ME**, written in C89 for Win32 with Open Watcom.
-It shows live traffic from a [tar1090](https://github.com/wiedehopf/tar1090) receiver on a radar scope,
-with a sortable list and a details panel.
+It shows live traffic from a [tar1090](https://github.com/wiedehopf/tar1090) receiver and is laid out like a
+CD-ROM encyclopedia from around 2000: the map is an atlas plate, the list is the index, and every aircraft
+has an article.
 
 *Português abaixo.*
 
-![Radar 98 with an aircraft selected](docs/radar98-main.png)
+![An aircraft's article, next to the index and the map](docs/radar98-main.png)
+
+The screenshots are from Windows 95 at 800×600, with made-up traffic and a test drawing in place of the photo.
 
 ## How it works
 
@@ -60,26 +63,50 @@ photographer's name is shown under every photo; the photos belong to their photo
 
 ## Client features
 
-- Radar scope with range rings, compass marks, home at the centre, aircraft drawn as small planes
-  rotated by track and coloured by altitude (tar1090 palette, red for 7500/7600/7700), callsign +
-  flight level labels that avoid overlapping, trails and reference cities.
-- Range 10–600 km with `+`/`-`, the mouse wheel or the on-scope buttons.
-- Sortable list (flight, type, altitude, speed, distance, squawk): click a header, click again to reverse.
-- Details: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
+- **Home page** with shortcuts: the map, the nearest aircraft, the highest one, search.
+- **Atlas map**: paper background, a latitude/longitude grid, range rings, compass marks and home at the
+  centre. Aircraft are small planes rotated by track and coloured by altitude (tar1090 palette, red for
+  7500/7600/7700), with callsign + flight level labels that avoid overlapping, trails and reference cities.
+  It has no coastlines or state borders.
+- Range 10–600 km with `+`/`-`, the mouse wheel or the on-map buttons.
+- **Index** ("Localizador"): search by flight, registration, type, operator, country, squawk or hex, and filter
+  by airborne, on the ground, emergencies and rare aircraft, or within the map's range. Sort by any column.
+- **Article**: registration, ICAO hex, speed (kt and km/h), track, vertical rate, squawk, distance and
   bearing, position, category, signal, operator and country, plus a photo of the aircraft from
-  planespotters.net with the photographer's name.
-- Alerts: when an aircraft in emergency (7500/7600/7700) or a rare aircraft appears, Radar 98 beeps, flashes
-  the window if it's in the background and shows a banner on the scope. Click the banner to select the aircraft,
-  or × to dismiss it; it goes away by itself after a minute. Each aircraft alerts once per session. `V` (or
-  View > Alerts) turns alerts on and off.
-- Auto refresh (5 s by default), `F5` refreshes now. Owner-drawn, double-buffered, MS Sans Serif.
+  planespotters.net with the photographer's name. Back and forward go through the articles you opened.
+- **Alerts**: when an aircraft in emergency (7500/7600/7700) or a rare aircraft appears, Radar 98 beeps, flashes
+  the window if it's in the background and shows a banner on the map. Click the banner to open the aircraft's
+  article, or × to dismiss it; it goes away by itself after a minute. Each aircraft alerts once per session.
+- When the gateway stops answering, the map keeps the last traffic and says so.
+- Fits 640×480 and works in 256 colours, with its own palette instead of dithering. In windows narrower than
+  700 pixels, opening an article folds the index away.
+- Auto refresh (5 s by default). Owner-drawn and double-buffered, so it doesn't flicker.
 - Settings in `RADAR98.INI` next to the EXE (see `client/RADAR98.INI.example`).
 
-![Aircraft photo from planespotters.net](docs/radar98-photo.png)
+| Key | Action |
+|-----|--------|
+| `F3`, `Ctrl+F` or `Alt+L` | search |
+| arrows, `PgUp`/`PgDn`, `Enter` | move through the index, open the article |
+| `Alt+Left` / `Alt+Right` | previous / next article |
+| `+` / `-` | zoom |
+| `Tab` / `Shift+Tab` | next / previous panel or button |
+| `Alt+A`, `E`, `C`, `J`, `T`, `I` | File, View, Sort, Help, filter, home page |
+| `L` / `G` | show or fold the index / the article |
+| `R` / `T` / `C` / `V` | trails / labels / cities / alerts on or off |
+| `A` | open the aircraft in the alert |
+| `F5` / `F1` / `Esc` | refresh now / about / close the article or clear the search |
+
+All artwork is original and drawn with GDI calls; there are no bitmaps in the program apart from its icon.
+
+![Home page](docs/radar98-home.png)
 
 ![Emergency alert banner](docs/radar98-alert.png)
 
 ![Zoomed to 50 km, with trails](docs/radar98-zoom.png)
+
+![640×480 in 256 colours](docs/radar98-640x480-256.png)
+
+The review of the old interface that led to version 2.0 is in [docs/revisao-ui.md](docs/revisao-ui.md) (in Portuguese).
 
 ## Running the gateway
 
@@ -103,7 +130,7 @@ Then point `Host`/`Port` in `RADAR98.INI` at that machine.
 ## Building the client
 
 ```sh
-WATCOM=/path/to/open-watcom-v2 ./client/build.sh      # Linux cross-compile
+WATCOM=/path/to/open-watcom-v2 ./client/build.sh      # Linux or macOS
 ```
 
 or `BUILDOW.BAT` on Windows with Open Watcom set up. It builds with zero warnings at `-w4`.
@@ -113,9 +140,9 @@ or `BUILDOW.BAT` on Windows with Open Watcom set up. It builds with zero warning
 
 # Radar 98 (português)
 
-Radar de aviões ADS-B para **Windows 95 / 98 / ME**, em C89/Win32 com o Open Watcom. Mostra numa tela
-de radar o tráfego ao vivo de um receptor [tar1090](https://github.com/wiedehopf/tar1090), com lista
-ordenável e painel de detalhes.
+Radar de aviões ADS-B para **Windows 95 / 98 / ME**, em C89/Win32 com o Open Watcom. Mostra o tráfego ao
+vivo de um receptor [tar1090](https://github.com/wiedehopf/tar1090) como uma enciclopédia em CD-ROM de uns
+2000: o mapa é uma folha de atlas, a lista é o localizador e cada avião tem um artigo.
 
 ## Como funciona
 
@@ -140,7 +167,7 @@ O gateway converte o JPEG em BMP com o Pillow, então o 98 não precisa decodifi
 ## Avisos
 
 Quando aparece um avião em emergência (7500, 7600, 7700) ou um avião raro, o programa apita, pisca a janela
-se ela estiver atrás de outras e mostra uma faixa no radar. Clique na faixa para selecionar o avião, ou no ×
+se ela estiver atrás de outras e mostra uma faixa no mapa. Clique na faixa para abrir o artigo do avião, ou no ×
 para fechar; ela some sozinha depois de um minuto. Cada avião avisa uma vez por sessão, e `V` liga ou desliga.
 
 O gateway decide o que é raro: marca militar ou "interessante" do banco do tar1090, uma lista fixa de tipos
@@ -149,14 +176,22 @@ vistos em no máximo 1 outro dia nos últimos 60.
 
 ## O programa
 
-- Tela de radar com anéis de distância, rosa dos ventos, a casa no centro e aviões girados pelo rumo,
-  coloridos pela altitude (vermelho em emergência), com rótulo de voo e nível de voo, rastros e cidades.
-- Alcance de 10 a 600 km com `+`/`-`, roda do mouse ou os botões na tela.
-- Lista ordenável por voo, tipo, altitude, velocidade, distância e squawk.
-- Detalhes: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição,
-  categoria, sinal, operador, país e a foto do avião.
-- Atualiza sozinho (5 s), `F5` atualiza na hora; `R`, `T`, `C` e `V` ligam rastros, rótulos, cidades e avisos.
+- **Página inicial** com atalhos: mapa, avião mais próximo, avião mais alto, busca.
+- **Mapa de atlas** com grade de latitude e longitude, anéis de distância, rosa dos ventos, a casa no centro e
+  aviões girados pelo rumo, coloridos pela altitude (vermelho em emergência), com rótulos, rastros e cidades.
+  Não tem litoral nem divisas de estados.
+- Alcance de 10 a 600 km com `+`/`-`, roda do mouse ou os botões no mapa.
+- **Localizador**: procura por voo, matrícula, tipo, operador, país, squawk ou hex; filtra por em voo, no solo,
+  emergências e raros ou dentro do alcance do mapa; ordena por qualquer coluna.
+- **Artigo**: matrícula, hex ICAO, velocidade, rumo, razão de subida, squawk, distância, posição, categoria,
+  sinal, operador, país e a foto do avião. Voltar e avançar percorrem os artigos abertos.
+- Se o gateway para de responder, o mapa fica com o último tráfego e avisa.
+- Cabe em 640×480 e funciona em 256 cores, com paleta própria. Em janelas com menos de 700 pixels de largura,
+  abrir um artigo recolhe o localizador.
+- Atualiza sozinho (5 s) e `F5` atualiza na hora. As teclas estão na tabela acima e no `client/LEIAME.TXT`.
 - Configuração no `RADAR98.INI`, na pasta do EXE.
+
+O desenho é todo original. A revisão da interface antiga está em [docs/revisao-ui.md](docs/revisao-ui.md).
 
 ![Sobre](docs/radar98-about.png)
 
@@ -167,7 +202,7 @@ como usuário comum e o Windows 98 o encontra em `192.168.78.1:9871` pela USB.
 
 ## Compilar
 
-`WATCOM=/caminho/do/ow ./client/build.sh` no Linux, ou `BUILDOW.BAT` no Windows. Zero avisos com `-w4`.
+`WATCOM=/caminho/do/ow ./client/build.sh` no Linux ou no macOS, ou `BUILDOW.BAT` no Windows. Zero avisos com `-w4`.
 
 ## Licença
 
