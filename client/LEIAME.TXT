@@ -45,4 +45,4 @@ O Windows 98 não fala o HTTPS de hoje, por isso o programa conversa com
 um gateway pequeno (radar98.py) que busca os dados na internet e devolve
 texto simples. Código-fonte: https://github.com/eliel9012/radar98
 
-© Copyright Eliel9012 2026 - licença MIT.
+© Eliel 2026 - licença MIT.

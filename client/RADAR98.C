@@ -7,7 +7,7 @@
  * esquerda, mapa de atlas e a aeronave escolhida como um artigo. Tudo é desenhado aqui
  * com a GDI; não há bitmap de terceiros.
  *
- * Copyright (c) 2026 Eliel9012 - licença MIT.
+ * © Eliel 2026 - licença MIT.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -2648,7 +2648,7 @@ static LRESULT CALLBACK about_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                  "Avisa quando aparece um avião em emergência (7500, 7600, 7700) ou raro.",
                  DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
         text_box(dc, g_font, C_CAPTION, 14, 212, b.w - 14, 228, APP_COMPILER, TX_LEFT);
-        text_box(dc, g_bold, C_WHITE, 14, 238, b.w - 100, 256, "© Copyright Eliel9012 2026", TX_LEFT);
+        text_box(dc, g_bold, C_WHITE, 14, 238, b.w - 100, 256, "© Eliel 2026", TX_LEFT);
         frame_rect(dc, b.w - 84, 236, b.w - 14, 256, C_CAPTION);
         text_box(dc, g_font, C_WHITE, b.w - 84, 236, b.w - 14, 256, "OK", TX_CENTER);
         focus_rect(dc, b.w - 81, 239, b.w - 17, 253);

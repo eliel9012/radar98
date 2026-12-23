@@ -227,4 +227,4 @@ compilado pelo GCC, sem ferramenta da Microsoft. Testado no emulador Ptolemy, n�
 
 ## Licença
 
-MIT. © Copyright Eliel9012 2026.
+MIT. © Eliel 2026.
